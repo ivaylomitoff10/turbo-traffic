@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ТУРБО ТРАФИК</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,500;0,700;0,900;1,900&display=swap" rel="stylesheet">
+    <style>
+        /* Основни стилове и забрана за селектиране и скролване */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #16a34a;
+            font-family: 'Rubik', sans-serif;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #15803d;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Poki стил 3D бутони */
+        .poki-btn {
+            transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.1s;
+            box-shadow: 0 8px 0 rgba(0,0,0,0.25), 0 12px 24px rgba(0,0,0,0.35);
+        }
+        .poki-btn:hover {
+            transform: translateY(-2px) scale(1.03);
+            box-shadow: 0 10px 0 rgba(0,0,0,0.25), 0 16px 28px rgba(0,0,0,0.4);
+        }
+        .poki-btn:active {
+            transform: translateY(6px) scale(0.98);
+            box-shadow: 0 2px 0 rgba(0,0,0,0.25), 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        /* Анимация за заглавието */
+        @keyframes pulse-tilt {
+            0%, 100% { transform: rotate(-2deg) scale(1); }
+            50% { transform: rotate(1deg) scale(1.04); }
+        }
+        .title-anim {
+            animation: pulse-tilt 2.4s ease-in-out infinite;
+            text-shadow: 0 6px 0 #b91c1c, 0 12px 24px rgba(0,0,0,0.45);
+        }
+
+        /* Анимация за HUD панелите */
+        .hud-pill {
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(8px);
+            border: 2px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Главен Canvas на играта -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD по време на игра -->
+    <div id="hud" class="pointer-events-none fixed inset-x-0 top-0 p-3 sm:p-4 flex justify-between items-start z-10 hidden">
+        <!-- Лява част: Точки и Рекорд -->
+        <div class="flex flex-col gap-2">
+            <div class="hud-pill rounded-2xl px-4 py-2 flex items-center gap-3">
+                <div class="text-xs sm:text-sm font-bold text-slate-300 tracking-wider uppercase">ТОЧКИ</div>
+                <div id="scoreDisplay" class="text-xl sm:text-3xl font-black text-amber-400 tabular-nums leading-none">0</div>
+            </div>
+            <div class="hud-pill rounded-xl px-3 py-1.5 flex items-center gap-2 self-start">
+                <svg class="w-4 h-4 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                </svg>
+                <span class="text-xs font-bold text-slate-300">РЕКОРД:</span>
+                <span id="bestDisplay" class="text-sm font-black text-white tabular-nums">0</span>
+            </div>
+        </div>
+
+        <!-- Дясна част: Скорост + Бутони за звук и пауза -->
+        <div class="flex flex-col items-end gap-2">
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <!-- Бутон за звук -->
+                <button id="soundToggleBtn" class="hud-pill p-2.5 sm:p-3 rounded-xl text-white hover:bg-slate-700/80 active:scale-95 transition" title="Звук">
+                    <svg id="soundIconOn" class="w-5 h-5 sm:w-6 sm:h-6 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                    </svg>
+                    <svg id="soundIconOff" class="w-5 h-5 sm:w-6 sm:h-6 text-rose-400 hidden" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                    </svg>
+                </button>
+                <!-- Бутон за пауза -->
+                <button id="pauseBtn" class="hud-pill p-2.5 sm:p-3 rounded-xl text-white hover:bg-slate-700/80 active:scale-95 transition" title="Пауза">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24">
+                        <rect x="6" y="4" width="4" height="16" rx="1"/>
+                        <rect x="14" y="4" width="4" height="16" rx="1"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Скоростомер -->
+            <div class="hud-pill rounded-2xl px-4 py-1.5 flex items-baseline gap-1.5 border-cyan-400/40">
+                <span id="speedDisplay" class="text-xl sm:text-3xl font-black italic text-cyan-300 tabular-nums leading-none">80</span>
+                <span class="text-xs font-bold text-slate-300">КМ/Ч</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Начален екран (Start Screen) -->
+    <div id="startScreen" class="fixed inset-0 z-20 flex flex-col items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm">
+        <div class="flex flex-col items-center max-w-md w-full text-center">
+            <!-- Бейдж -->
+            <div class="bg-amber-400 text-slate-950 font-black text-xs sm:text-sm px-4 py-1 rounded-full uppercase tracking-widest mb-3 shadow-lg border-2 border-white">
+                3-Лентов Аркаден Рейсинг
+            </div>
+
+            <!-- Заглавие -->
+            <h1 class="title-anim text-5xl sm:text-7xl font-black italic text-white leading-none tracking-tight mb-6">
+                ТУРБО<br><span class="text-amber-400">ТРАФИК</span>
+            </h1>
+
+            <!-- Рекорд на началния екран -->
+            <div class="hud-pill rounded-2xl px-6 py-2.5 mb-8 flex items-center gap-3">
+                <svg class="w-6 h-6 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                </svg>
+                <span class="text-sm font-bold text-slate-300 uppercase">НАЙ-ДОБЪР РЕКОРД:</span>
+                <span id="startBestDisplay" class="text-2xl font-black text-amber-400 tabular-nums">0</span>
+            </div>
+
+            <!-- Бутон ИГРАЙ -->
+            <button id="playBtn" class="poki-btn bg-gradient-to-b from-emerald-400 to-emerald-600 text-white font-black text-3xl sm:text-4xl px-14 py-5 rounded-3xl border-4 border-white tracking-wider mb-8 cursor-pointer">
+                ИГРАЙ
+            </button>
+
+            <!-- Инструкции -->
+            <div class="grid grid-cols-2 gap-3 w-full max-w-sm">
+                <div class="hud-pill rounded-2xl p-3 flex flex-col items-center gap-1">
+                    <div class="flex gap-1.5">
+                        <span class="bg-slate-700 text-white font-bold text-xs px-2.5 py-1 rounded-lg border-b-2 border-slate-900">◀</span>
+                        <span class="bg-slate-700 text-white font-bold text-xs px-2.5 py-1 rounded-lg border-b-2 border-slate-900">▶</span>
+                    </div>
+                    <span class="text-xs text-slate-300 font-semibold mt-1">Стрелки / A и D</span>
+                </div>
+                <div class="hud-pill rounded-2xl p-3 flex flex-col items-center gap-1">
+                    <div class="text-lg leading-none">👆</div>
+                    <span class="text-xs text-slate-300 font-semibold mt-1">Докосване Ляво / Дясно</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Екран за пауза -->
+    <div id="pauseScreen" class="fixed inset-0 z-20 flex flex-col items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm hidden">
+        <div class="bg-slate-900/95 border-4 border-white/20 rounded-3xl p-8 max-w-xs w-full text-center shadow-2xl">
+            <h2 class="text-4xl font-black italic text-white mb-6">ПАУЗА</h2>
+            <button id="resumeBtn" class="poki-btn w-full bg-gradient-to-b from-emerald-400 to-emerald-600 text-white font-black text-2xl py-4 rounded-2xl border-2 border-white mb-4 cursor-pointer">
+                ПРОДЪЛЖИ
+            </button>
+            <button id="restartFromPauseBtn" class="poki-btn w-full bg-gradient-to-b from-slate-600 to-slate-700 text-white font-bold text-lg py-3 rounded-2xl border-2 border-white/40 cursor-pointer">
+                РЕСТАРТ
+            </button>
+        </div>
+    </div>
+
+    <!-- Екран при катастрофа (Game Over) -->
+    <div id="gameOverScreen" class="fixed inset-0 z-20 flex flex-col items-center justify-center p-4 bg-rose-950/60 backdrop-blur-sm hidden">
+        <div class="bg-slate-900/95 border-4 border-rose-500 rounded-3xl p-7 sm:p-8 max-w-sm w-full text-center shadow-2xl">
+            <div class="text-rose-500 font-black text-sm uppercase tracking-widest mb-1">КАТАСТРОФА!</div>
+            <h2 class="text-4xl sm:text-5xl font-black italic text-white mb-6">КРАЙ НА ИГРАТА</h2>
+
+            <!-- Нов рекорд бейдж -->
+            <div id="newRecordBadge" class="hidden bg-amber-400 text-slate-950 font-black text-sm px-4 py-1.5 rounded-full inline-block mb-4 animate-bounce border-2 border-white">
+                🏆 НОВ РЕКОРД!
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mb-7">
+                <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700">
+                    <div class="text-xs font-bold text-slate-400 uppercase mb-1">ТОЧКИ</div>
+                    <div id="finalScore" class="text-3xl font-black text-amber-400 tabular-nums">0</div>
+                </div>
+                <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700">
+                    <div class="text-xs font-bold text-slate-400 uppercase mb-1">РЕКОРД</div>
+                    <div id="finalBest" class="text-3xl font-black text-emerald-400 tabular-nums">0</div>
+                </div>
+            </div>
+
+            <button id="retryBtn" class="poki-btn w-full bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 font-black text-2xl py-4 rounded-2xl border-4 border-white tracking-wide cursor-pointer mb-3">
+                ИГРАЙ ОТНОВО
+            </button>
+            <div class="text-xs text-slate-400 font-semibold">или натисни <span class="text-white bg-slate-700 px-2 py-0.5 rounded">SPACE</span></div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * ТУРБО ТРАФИК - Цялостна логика на играта
+ * Включва: Web Audio звуков синтезатор, трилентова пътна система,
+ * спаун на трафик с гарантирана свободна лента, система за близко изпреварване,
+ * частици, ефект на вятър и пълна адаптивност за десктоп и мобилни устройства.
+ */
+
+// --- DOM Елементи ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const hud = document.getElementById('hud');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const bestDisplay = document.getElementById('bestDisplay');
+const speedDisplay = document.getElementById('speedDisplay');
+
+const startScreen = document.getElementById('startScreen');
+const startBestDisplay = document.getElementById('startBestDisplay');
+const playBtn = document.getElementById('playBtn');
+
+const pauseScreen = document.getElementById('pauseScreen');
+const pauseBtn = document.getElementById('pauseBtn');
+const resumeBtn = document.getElementById('resumeBtn');
+const restartFromPauseBtn = document.getElementById('restartFromPauseBtn');
+
+const gameOverScreen = document.getElementById('gameOverScreen');
+const finalScore = document.getElementById('finalScore');
+const finalBest = document.getElementById('finalBest');
+const newRecordBadge = document.getElementById('newRecordBadge');
+const retryBtn = document.getElementById('retryBtn');
+
+const soundToggleBtn = document.getElementById('soundToggleBtn');
+const soundIconOn = document.getElementById('soundIconOn');
+const soundIconOff = document.getElementById('soundIconOff');
+
+// --- Звукова система (Web Audio API) ---
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.enabled = true;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                this.ctx = new AudioCtx();
+            }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggle() {
+        this.enabled = !this.enabled;
+        soundIconOn.classList.toggle('hidden', !this.enabled);
+        soundIconOff.classList.toggle('hidden', this.enabled);
+        return this.enabled;
+    }
+
+    // Звук при смяна на лента
+    playSwoosh() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.08);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+    }
+
+    // Звук за бонус "БЛИЗО!"
+    playNearMiss() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523.25, now); // C5
+        osc.frequency.setValueAtTime(659.25, now + 0.06); // E5
+        osc.frequency.setValueAtTime(783.99, now + 0.12); // G5
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+    }
+
+    // Звук при катастрофа
+    playCrash() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // Шум (експлозия)
+        const bufferSize = this.ctx.sampleRate * 0.45;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.12));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(900, now);
+        filter.frequency.exponentialRampToValueAtTime(120, now + 0.4);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+    }
+
+    // Звук при старт
+    playStart() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const freqs = [330, 440, 554.37, 659.25];
+        freqs.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(f, now + idx * 0.06);
+            gain.gain.setValueAtTime(0.06, now + idx * 0.06);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.12);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.06);
+            osc.stop(now + idx * 0.06 + 0.13);
+        });
+    }
+}
+
+const sound = new SoundManager();
+
+// --- Константи и състояние на играта ---
+const STORAGE_KEY = 'turbo_traffic_best_score_v1';
+
+let state = 'START'; // 'START', 'PLAYING', 'PAUSED', 'GAMEOVER'
+let score = 0;
+let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+let roadSpeed = 420; // пиксели в секунда
+let baseSpeed = 420;
+let maxSpeed = 1280;
+let roadOffset = 0;
+let shakeTime = 0;
+let shakeIntensity = 0;
+
+// Размери на екрана и пътя (преизчисляват се при resize)
+let vw = window.innerWidth;
+let vh = window.innerHeight;
+let roadWidth = 360;
+let roadX = 0;
+let laneWidth = 120;
+
+// Играчът
+const player = {
+    lane: 1, // 0 = лява, 1 = средна, 2 = дясна
+    x: 0,
+    y: 0,
+    targetX: 0,
+    width: 50,
+    height: 92,
+    tilt: 0, // ъгъл на завъртане при смяна на лента
+    color: '#ef4444'
+};
+
+// Масиви с обекти
+let enemies = [];
+let particles = [];
+let floatingTexts = [];
+let windLines = [];
+let decorItems = []; // Дървета и храсти отстрани на пътя
+
+let spawnTimer = 0;
+let lastTime = 0;
+
+// Инициализиране на най-добрия рекорд в UI
+bestDisplay.textContent = bestScore;
+startBestDisplay.textContent = bestScore;
+
+// --- Преизчисляване на размери (Responsive) ---
+function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    vw = window.innerWidth;
+    vh = window.innerHeight;
+    canvas.width = vw * dpr;
+    canvas.height = vh * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Пътят заема удобна ширина на десктоп и мобилни екрани
+    roadWidth = Math.min(Math.max(vw * 0.86, 270), 460);
+    roadX = (vw - roadWidth) / 2;
+    laneWidth = roadWidth / 3;
+
+    // Пропорционални размери на колата на играча
+    player.width = Math.min(laneWidth * 0.56, 62);
+    player.height = player.width * 1.82;
+    player.y = vh - player.height - Math.max(24, vh * 0.06);
+    player.targetX = getLaneCenterX(player.lane);
+    if (state === 'START' || player.x === 0) {
+        player.x = player.targetX;
+    }
+
+    initDecor();
+}
+
+function getLaneCenterX(laneIndex) {
+    return roadX + laneWidth * laneIndex + laneWidth / 2;
+}
+
+// --- Декор отстрани на пътя (дървета, храсти) ---
+function initDecor() {
+    decorItems = [];
+    const count = Math.ceil(vh / 90) + 4;
+    for (let i = 0; i < count; i++) {
+        decorItems.push(createDecorItem(i * 95 - 100, 'left'));
+        decorItems.push(createDecorItem(i * 95 - 60, 'right'));
+    }
+}
+
+function createDecorItem(y, side) {
+    const margin = Math.max(24, roadX);
+    const isTree = Math.random() > 0.35;
+    const size = isTree ? (22 + Math.random() * 18) : (12 + Math.random() * 10);
+    const x = side === 'left'
+        ? Math.max(12, roadX - 28 - Math.random() * Math.max(10, margin - 44))
+        : Math.min(vw - 12, roadX + roadWidth + 28 + Math.random() * Math.max(10, margin - 44));
+    return {
+        x, y, side, size, isTree,
+        color: isTree
+            ? (Math.random() > 0.5 ? '#15803d' : '#166534')
+            : '#22c55e',
+        highlight: isTree ? '#22c55e' : '#4ade80'
+    };
+}
+
+// --- Типове трафик коли ---
+const VEHICLE_TYPES = [
+    { name: 'sedan', wRatio: 0.54, hRatio: 1.75, speedMult: 0.42, colors: ['#3b82f6', '#eab308', '#f8fafc', '#10b981', '#8b5cf6'] },
+    { name: 'sport', wRatio: 0.55, hRatio: 1.85, speedMult: 0.52, colors: ['#f97316', '#ec4899', '#06b6d4', '#facc15'] },
+    { name: 'van',   wRatio: 0.62, hRatio: 2.15, speedMult: 0.34, colors: ['#e2e8f0', '#64748b', '#0ea5e9', '#d97706'] }
+];
+
+// Спаун на вълна от трафик с ГАРАНТИРАНА поне 1 свободна лента
+function spawnTrafficWave() {
+    const availableLanes = [0, 1, 2];
+    // Определяме колко коли да пуснем (1 или 2, НИКОГА 3 в една вълна!)
+    const difficultyFactor = Math.min((roadSpeed - baseSpeed) / (maxSpeed - baseSpeed), 1);
+    const doubleChance = 0.28 + difficultyFactor * 0.42;
+    const count = Math.random() < doubleChance ? 2 : 1;
+
+    // Разбъркване на лентите
+    for (let i = availableLanes.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [availableLanes[i], availableLanes[j]] = [availableLanes[j], availableLanes[i]];
+    }
+
+    for (let i = 0; i < count; i++) {
+        const lane = availableLanes[i];
+        const type = VEHICLE_TYPES[Math.floor(Math.random() * VEHICLE_TYPES.length)];
+        const color = type.colors[Math.floor(Math.random() * type.colors.length)];
+        const w = Math.min(laneWidth * type.wRatio, 68);
+        const h = w * type.hRatio;
+
+        // Леко разминаване по Y, ако са 2 коли, за да изглежда естествено
+        const yOffset = i === 1 ? -(Math.random() * 60) : 0;
+
+        enemies.push({
+            lane,
+            x: getLaneCenterX(lane),
+            y: -h - 40 + yOffset,
+            width: w,
+            height: h,
+            color,
+            type: type.name,
+            speedMult: type.speedMult,
+            nearMissAwarded: false
+        });
+    }
+}
+
+// --- Частици при удар ---
+function createExplosion(x, y) {
+    const colors = ['#fef08a', '#f97316', '#ef4444', '#ffffff', '#64748b'];
+    for (let i = 0; i < 42; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 80 + Math.random() * 360;
+        particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 4 + Math.random() * 9,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            life: 0.45 + Math.random() * 0.45,
+            maxLife: 0.9
+        });
+    }
+}
+
+// --- Плаващ текст (напр. "БЛИЗО! +50") ---
+function createFloatingText(text, x, y, color = '#fde047') {
+    floatingTexts.push({
+        text, x, y, color,
+        vy: -90,
+        life: 0.85,
+        maxLife: 0.85
+    });
+}
+
+// --- Управление ---
+function moveLeft() {
+    if (state !== 'PLAYING') return;
+    if (player.lane > 0) {
+        player.lane--;
+        player.targetX = getLaneCenterX(player.lane);
+        sound.playSwoosh();
+    }
+}
+
+function moveRight() {
+    if (state !== 'PLAYING') return;
+    if (player.lane < 2) {
+        player.lane++;
+        player.targetX = getLaneCenterX(player.lane);
+        sound.playSwoosh();
+    }
+}
+
+// Клавиатура
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        moveLeft();
+    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault();
+        moveRight();
+    } else if (e.code === 'Space') {
+        if (state === 'GAMEOVER') {
+            e.preventDefault();
+            startGame();
+        } else if (state === 'START') {
+            e.preventDefault();
+            startGame();
+        }
+    } else if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (state === 'PLAYING' || state === 'PAUSED') {
+            togglePause();
+        }
+    }
+});
+
+// Докосване / Клик в лявата или дясната част на екрана
+canvas.addEventListener('pointerdown', (e) => {
+    if (state !== 'PLAYING') return;
+    sound.init();
+    const rect = canvas.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    if (clickX < vw / 2) {
+        moveLeft();
+    } else {
+        moveRight();
+    }
+});
+
+// Бутони в UI
+playBtn.addEventListener('click', () => {
+    sound.init();
+    startGame();
+});
+
+retryBtn.addEventListener('click', () => {
+    sound.init();
+    startGame();
+});
+
+pauseBtn.addEventListener('click', togglePause);
+resumeBtn.addEventListener('click', togglePause);
+restartFromPauseBtn.addEventListener('click', () => {
+    pauseScreen.classList.add('hidden');
+    startGame();
+});
+
+soundToggleBtn.addEventListener('click', () => {
+    sound.init();
+    sound.toggle();
+});
+
+// --- Старт, Пауза, Край ---
+function startGame() {
+    state = 'PLAYING';
+    score = 0;
+    roadSpeed = baseSpeed;
+    enemies = [];
+    particles = [];
+    floatingTexts = [];
+    windLines = [];
+    spawnTimer = 0.6;
+    shakeTime = 0;
+
+    player.lane = 1;
+    player.targetX = getLaneCenterX(1);
+    player.x = player.targetX;
+    player.tilt = 0;
+
+    startScreen.classList.add('hidden');
+    gameOverScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    hud.classList.remove('hidden');
+
+    scoreDisplay.textContent = '0';
+    bestDisplay.textContent = bestScore;
+    speedDisplay.textContent = Math.round(roadSpeed / 5);
+
+    sound.playStart();
+}
+
+function togglePause() {
+    if (state === 'PLAYING') {
+        state = 'PAUSED';
+        pauseScreen.classList.remove('hidden');
+    } else if (state === 'PAUSED') {
+        state = 'PLAYING';
+        pauseScreen.classList.add('hidden');
+        lastTime = performance.now();
+    }
+}
+
+function triggerGameOver() {
+    state = 'GAMEOVER';
+    sound.playCrash();
+    shakeTime = 0.45;
+    shakeIntensity = 14;
+    createExplosion(player.x, player.y + player.height * 0.35);
+
+    const roundedScore = Math.floor(score);
+    let isNewRecord = false;
+    if (roundedScore > bestScore) {
+        bestScore = roundedScore;
+        localStorage.setItem(STORAGE_KEY, bestScore.toString());
+        isNewRecord = true;
+    }
+
+    bestDisplay.textContent = bestScore;
+    startBestDisplay.textContent = bestScore;
+    finalScore.textContent = roundedScore;
+    finalBest.textContent = bestScore;
+    newRecordBadge.classList.toggle('hidden', !isNewRecord);
+
+    // Показваме екрана за Game Over с леко закъснение, за да се види експлозията
+    setTimeout(() => {
+        if (state === 'GAMEOVER') {
+            hud.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+        }
+    }, 550);
+}
+
+// --- Проверка за сблъсък (с лек толеранс за по-приятна игра) ---
+function checkCollision(a, b) {
+    const padX = 7;
+    const padY = 8;
+    const aLeft = a.x - a.width / 2 + padX;
+    const aRight = a.x + a.width / 2 - padX;
+    const aTop = a.y + padY;
+    const aBottom = a.y + a.height - padY;
+
+    const bLeft = b.x - b.width / 2 + padX;
+    const bRight = b.x + b.width / 2 - padX;
+    const bTop = b.y + padY;
+    const bBottom = b.y + b.height - padY;
+
+    return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
+}
+
+// --- Обновяване на логиката (Update) ---
+function update(dt) {
+    // Обновяваме частиците винаги (за да се вижда експлозията при Game Over)
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Разклащане на екрана
+    if (shakeTime > 0) {
+        shakeTime = Math.max(0, shakeTime - dt);
+    }
+
+    if (state === 'START') {
+        // Демо движение на пътя на началния екран
+        roadOffset = (roadOffset + 260 * dt) % 120;
+        decorItems.forEach(d => {
+            d.y += 260 * dt;
+            if (d.y > vh + 60) {
+                d.y = -60;
+            }
+        });
+        return;
+    }
+
+    if (state !== 'PLAYING') return;
+
+    // 1. Нарастване на точките и скоростта
+    score += (roadSpeed / 120) * dt * 10;
+    const targetSpeed = Math.min(maxSpeed, baseSpeed + Math.sqrt(score) * 24);
+    roadSpeed += (targetSpeed - roadSpeed) * Math.min(1, dt * 3);
+
+    scoreDisplay.textContent = Math.floor(score);
+    speedDisplay.textContent = Math.round(roadSpeed / 4.8);
+
+    // 2. Движение на пътя и декора
+    roadOffset = (roadOffset + roadSpeed * dt) % 120;
+    decorItems.forEach(d => {
+        d.y += roadSpeed * dt;
+        if (d.y > vh + 70) {
+            d.y = -70;
+        }
+    });
+
+    // 3. Ефект на вятър при висока скорост
+    if (roadSpeed > 640 && Math.random() < (roadSpeed - 600) / 1400) {
+        windLines.push({
+            x: roadX + Math.random() * roadWidth,
+            y: -40,
+            len: 40 + Math.random() * 80,
+            speed: roadSpeed * 1.45
+        });
+    }
+    for (let i = windLines.length - 1; i >= 0; i--) {
+        windLines[i].y += windLines[i].speed * dt;
+        if (windLines[i].y > vh + 100) windLines.splice(i, 1);
+    }
+
+    // 4. Плавно движение на колата на играча + накланяне (tilt)
+    const dx = player.targetX - player.x;
+    player.x += dx * Math.min(1, dt * 15);
+    const targetTilt = Math.max(-0.26, Math.min(0.26, dx * 0.0045));
+    player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 16);
+
+    // 5. Спаун на трафик
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+        spawnTrafficWave();
+        // Интервалът между вълните намалява пропорционално на скоростта,
+        // но остава достатъчен за реакция
+        const minGap = Math.max(0.58, 1.38 - (roadSpeed - baseSpeed) / 1150);
+        spawnTimer = minGap + Math.random() * 0.35;
+    }
+
+    // 6. Обновяване на трафика и проверки
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        // Трафикът се движи надолу спрямо пътя
+        const relativeSpeed = roadSpeed * (1 - e.speedMult * 0.45);
+        e.y += relativeSpeed * dt;
+
+        // Проверка за удар
+        if (checkCollision(player, e)) {
+            triggerGameOver();
+            return;
+        }
+
+        // Бонус за близко изпреварване ("БЛИЗО! +50")
+        if (!e.nearMissAwarded && e.y > player.y + player.height * 0.25 && e.y < player.y + player.height) {
+            const distX = Math.abs(player.x - e.x);
+            if (distX < laneWidth * 1.18 && distX > player.width * 0.65) {
+                e.nearMissAwarded = true;
+                score += 50;
+                sound.playNearMiss();
+                createFloatingText('БЛИЗО! +50', player.x, player.y - 10, '#fde047');
+            }
+        }
+
+        if (e.y > vh + 140) {
+            enemies.splice(i, 1);
+        }
+    }
+
+    // 7. Плаващ текст
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const t = floatingTexts[i];
+        t.y += t.vy * dt;
+        t.life -= dt;
+        if (t.life <= 0) floatingTexts.splice(i, 1);
+    }
+}
+
+// --- Рисуване (Draw) ---
+function draw() {
+    ctx.save();
+
+    // Разклащане на камерата при удар
+    if (shakeTime > 0) {
+        const mag = shakeIntensity * (shakeTime / 0.45);
+        const sx = (Math.random() - 0.5) * mag;
+        const sy = (Math.random() - 0.5) * mag;
+        ctx.translate(sx, sy);
+    }
+
+    // 1. Трева отстрани
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(0, 0, vw, vh);
+
+    // По-светли ивици в тревата за усещане на скорост
+    ctx.fillStyle = '#15803d';
+    const stripeH = 60;
+    const offsetGrass = roadOffset % (stripeH * 2);
+    for (let y = -stripeH * 2 + offsetGrass; y < vh + stripeH; y += stripeH * 2) {
+        ctx.fillRect(0, y, vw, stripeH);
+    }
+
+    // 2. Асфалтов път
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(roadX, 0, roadWidth, vh);
+
+    // Лека текстура/сенки по краищата на асфалта
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(roadX, 0, 10, vh);
+    ctx.fillRect(roadX + roadWidth - 10, 0, 10, vh);
+
+    // 3. Червено-бели бордюри (отляво и отдясно)
+    const curbW = 14;
+    const curbSeg = 40;
+    const curbStart = -curbSeg * 2 + (roadOffset % (curbSeg * 2));
+    for (let y = curbStart; y < vh + curbSeg; y += curbSeg) {
+        const isRed = Math.floor((y - curbStart) / curbSeg) % 2 === 0;
+        ctx.fillStyle = isRed ? '#ef4444' : '#f8fafc';
+        ctx.fillRect(roadX - curbW, y, curbW, curbSeg + 1);
+        ctx.fillRect(roadX + roadWidth, y, curbW, curbSeg + 1);
+    }
+
+    // 4. Пътна маркировка (прекъснати линии между 3-те ленти)
+    ctx.fillStyle = '#f8fafc';
+    const dashH = 52;
+    const dashGap = 68;
+    const dashTotal = dashH + dashGap;
+    const dashStart = -dashTotal + (roadOffset % dashTotal);
+    for (let l = 1; l <= 2; l++) {
+        const lx = roadX + laneWidth * l - 4;
+        for (let y = dashStart; y < vh + dashTotal; y += dashTotal) {
+            ctx.beginPath();
+            ctx.roundRect(lx, y, 8, dashH, 4);
+            ctx.fill();
+        }
+    }
+
+    // 5. Ефект на вятър
+    if (windLines.length > 0) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        windLines.forEach(w => {
+            ctx.moveTo(w.x, w.y);
+            ctx.lineTo(w.x, w.y + w.len);
+        });
+        ctx.stroke();
+    }
+
+    // 6. Декор отстрани (дървета и храсти)
+    decorItems.forEach(d => {
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath();
+        ctx.arc(d.x + 5, d.y + 6, d.size, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = d.color;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = d.highlight;
+        ctx.beginPath();
+        ctx.arc(d.x - d.size * 0.22, d.y - d.size * 0.22, d.size * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // 7. Трафик коли
+    enemies.forEach(e => {
+        drawCar(e.x, e.y + e.height / 2, e.width, e.height, e.color, 0, e.type, false);
+    });
+
+    // 8. Кола на играча
+    if (state !== 'GAMEOVER' || particles.length > 20) {
+        drawCar(player.x, player.y + player.height / 2, player.width, player.height, player.color, player.tilt, 'player', true);
+    }
+
+    // 9. Частици (експлозия/искри)
+    particles.forEach(p => {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // 10. Плаващ текст ("БЛИЗО! +50")
+    floatingTexts.forEach(t => {
+        const alpha = Math.max(0, t.life / t.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = 'italic 900 24px Rubik, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#0f172a';
+        ctx.strokeText(t.text, t.x, t.y);
+        ctx.fillStyle = t.color;
+        ctx.fillText(t.text, t.x, t.y);
+        ctx.restore();
+    });
+
+    ctx.restore();
+}
+
+// Рисуване на стилизирана top-down кола
+function drawCar(cx, cy, w, h, color, tilt, type, isPlayer) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+
+    // Сянка под колата
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.roundRect(-w / 2 + 4, -h / 2 + 6, w, h, 10);
+    ctx.fill();
+
+    // Гуми
+    ctx.fillStyle = '#0f172a';
+    const tireW = 6;
+    const tireH = h * 0.22;
+    ctx.fillRect(-w / 2 - 2, -h * 0.34, tireW, tireH);
+    ctx.fillRect(w / 2 - 4, -h * 0.34, tireW, tireH);
+    ctx.fillRect(-w / 2 - 2, h * 0.14, tireW, tireH);
+    ctx.fillRect(w / 2 - 4, h * 0.14, tireW, tireH);
+
+    // Основно купе
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, type === 'van' ? 7 : 12);
+    ctx.fill();
+
+    // Лек бордюр на купето
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Състезателна ивица за колата на играча
+    if (isPlayer) {
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-w * 0.08, -h / 2 + 2, w * 0.16, h - 4);
+    }
+
+    // Предно и задно стъкло
+    ctx.fillStyle = '#0f172a';
+    if (type === 'van') {
+        // Предно стъкло на бус
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.38, -h * 0.38, w * 0.76, h * 0.18, 4);
+        ctx.fill();
+        // Покрив на бус
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.36, -h * 0.14, w * 0.72, h * 0.56, 4);
+        ctx.fill();
+    } else {
+        // Предно стъкло
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.38, -h * 0.24, w * 0.76, h * 0.2, 5);
+        ctx.fill();
+        // Задно стъкло
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.35, h * 0.14, w * 0.7, h * 0.15, 4);
+        ctx.fill();
+        // Покрив
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.beginPath();
+        ctx.roundRect(-w * 0.34, -h * 0.02, w * 0.68, h * 0.15, 4);
+        ctx.fill();
+    }
+
+    // Фарове (предни)
+    ctx.fillStyle = isPlayer ? '#fef08a' : '#fef9c3';
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.38, -h / 2 + 2, w * 0.2, 5, 2);
+    ctx.roundRect(w * 0.18, -h / 2 + 2, w * 0.2, 5, 2);
+    ctx.fill();
+
+    // Стопове (задни)
+    ctx.fillStyle = isPlayer ? '#991b1b' : '#ef4444';
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.38, h / 2 - 6, w * 0.22, 4, 2);
+    ctx.roundRect(w * 0.16, h / 2 - 6, w * 0.22, 4, 2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+// --- Главен цикъл на играта (Game Loop) ---
+function gameLoop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Стартиране при зареждане на страницата
+window.addEventListener('resize', resize);
+window.onload = function() {
+    resize();
+    requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
